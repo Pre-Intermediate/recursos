@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Abstract Builder</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  /* Paleta de la guía de estilo de las apps */
+  :root {
+    --navy: #002b66;
+    --blue: #005aa9;
+    --navy-2: #004085;
+    --light-blue: #e8f0fe;
+    --page-bg: #f1f5f9;
+    --text: #0f172a;
+    --border: #e2e8f0;
+    --correct: #15803d;
+    --incorrect: #dc2626;
+    --disabled: #cbd5e1;
+  }
+  body {
+    font-family: 'Aptos', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    background: var(--page-bg);
+    color: var(--text);
+  }
+  .header-grad { background: linear-gradient(135deg, #002b66 0%, #004085 100%); }
+  .screen { display: none; }
+  .screen.active { display: block; animation: aparecer 0.25s ease-out; }
+  @keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  /* Globo de diálogo del personaje */
+  .bubble { position: relative; background: #e8f0fe; border: 2px solid #005aa9; border-radius: 1.25rem; }
+  .bubble::before { content: ""; position: absolute; border: 14px solid transparent; }
+  .bubble::after  { content: ""; position: absolute; border: 12px solid transparent; }
+  /* En celular el personaje va arriba: la punta del globo apunta hacia arriba */
+  .bubble::before { top: -28px; left: 50%; margin-left: -14px; border-bottom-color: #005aa9; }
+  .bubble::after  { top: -24px; left: 50%; margin-left: -12px; border-bottom-color: #e8f0fe; }
+  /* En pantallas anchas el personaje va a la izquierda: la punta apunta a la izquierda */
+  @media (min-width: 768px) {
+    .bubble::before { top: 3rem; left: -28px; margin-left: 0; border-bottom-color: transparent; border-right-color: #005aa9; }
+    .bubble::after  { top: calc(3rem + 2px); left: -24px; margin-left: 0; border-bottom-color: transparent; border-right-color: #e8f0fe; }
+  }
+  /* Vista previa tipo hoja impresa */
+  .sheet { max-width: 800px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1;
+           box-shadow: 0 10px 25px rgba(15,23,42,0.15); padding: 2.5rem; }
+  .sheet h3 { color: #002b66; font-weight: 800; font-size: 1.25rem; border-bottom: 2px solid #002b66; padding-bottom: .25rem; margin-top: 1.75rem; }
+  .sheet .txt { font-family: Georgia, 'Times New Roman', serif; font-size: 1.05rem; line-height: 1.6; white-space: pre-wrap; }
+  @media print {
+    @page { size: A4; margin: 15mm; }
+    body { background: #fff !important; }
+    header, footer, .no-print, .fixed { display: none !important; }
+    main { padding: 0 !important; max-width: none !important; }
+    .screen { display: none !important; }
+    #screen-preview { display: block !important; animation: none !important; }
+    .sheet { box-shadow: none; border: none; padding: 0; max-width: none; }
+    .sheet h3 { break-after: avoid; }
+  }
+  /* Dictado por voz (misma estrategia del Speaking Practice Center) */
+  .mic-btn {
+    width: 6rem; height: 6rem; border-radius: 50%; border: 4px solid #000; background: #ef4444;
+    box-shadow: 0 6px 0 #000; font-size: 2.5rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .mic-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #000; }
+  .mic-btn:focus-visible { outline: 4px solid #facc15; outline-offset: 4px; }
+  .mic-btn.listening { background: #000; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 6px 0 #000, 0 0 0 0 rgba(239,68,68,0.6); }
+    50%      { box-shadow: 0 6px 0 #000, 0 0 0 16px rgba(239,68,68,0); }
+  }
+  /* Solo lectura a propósito: los estudiantes hablan, no escriben */
+  .transcript {
+    min-height: 4.5rem; text-align: left; font-size: 1.1rem; line-height: 1.45;
+    background: #f8fafc; border: 2px dashed #94a3b8; border-radius: 1rem;
+    padding: 0.75rem 0.9rem; user-select: none; -webkit-user-select: none;
+  }
+  .transcript .interim { color: #94a3b8; }
+  .transcript:empty::before { content: "Your words will appear here."; color: #94a3b8; font-style: italic; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Encabezado -->
+  <header class="header-grad text-white shadow-md">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center gap-3">
+      <div class="w-11 h-11 rounded-full bg-white/10 border border-white/20 flex items-center justify-center font-extrabold text-sm">ESP</div>
+      <div>
+        <p class="text-xs uppercase tracking-wider font-bold text-blue-200">Faculty of Medicine • University of Chile</p>
+        <p class="font-bold text-base sm:text-lg">English for Specific Purposes – Pre-Intermediate</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
+
+    <!-- PANTALLA 1: Bienvenida y datos del estudiante -->
+    <section id="screen-welcome" class="screen active">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-10">
+        <p class="text-xs uppercase tracking-widest font-bold text-[#005aa9]">Academic Writing • Abstracts</p>
+        <h1 class="text-3xl sm:text-4xl font-extrabold leading-tight text-[#002b66] mt-1">Abstract Builder</h1>
+        <p class="text-slate-600 mt-1">By Prof. Claudio A. Soto Garrido</p>
+
+        <!-- Datos del estudiante -->
+        <div class="border-t border-slate-200 pt-6 mt-8">
+          <p class="text-xs uppercase tracking-wider font-bold text-slate-500 mb-4">Your team</p>
+          <!-- Integrantes del equipo (lista que puede crecer) -->
+          <div>
+            <label class="block font-semibold text-slate-800 mb-1">Team member names</label>
+            <p class="text-sm text-slate-600 mb-3">Write each full name and choose each major.</p>
+            <div id="members" class="grid gap-4"></div>
+            <button id="btn-add" type="button"
+              class="mt-3 px-5 py-2.5 font-bold text-[#002b66] bg-slate-100 hover:bg-slate-200 rounded-xl">+ Add another member</button>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2 mt-6">
+            <div>
+              <label for="in-section" class="block font-semibold text-slate-800 mb-1">Your section</label>
+              <input id="in-section" type="text" placeholder="e.g. Section 3"
+                class="w-full px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]">
+            </div>
+            <div>
+              <label for="in-teacher" class="block font-semibold text-slate-800 mb-1">Your teacher's name</label>
+              <input id="in-teacher" type="text" placeholder="e.g. Prof. Soto"
+                class="w-full px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]">
+            </div>
+          </div>
+          <p id="msg-missing" class="text-sm text-slate-500 mt-4">Please complete every name, major, your section and your teacher's name to start.</p>
+          <div class="mt-6 flex justify-end">
+            <button id="btn-start" disabled
+              class="px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all bg-slate-300 cursor-not-allowed">
+              Start
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANTALLA DE TRANSICIÓN: el personaje presenta la metodología -->
+    <section id="screen-intro" class="screen">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-10">
+        <div class="flex flex-col md:flex-row items-center md:items-start gap-8">
+          <img src="https://res.cloudinary.com/ir8b8xmv/image/upload/v1797428319/PICO_-_Tucan.webp"
+               alt="A friendly toucan" class="w-48 sm:w-56 md:w-64 shrink-0 select-none" draggable="false">
+          <div class="bubble p-6 sm:p-8 text-lg text-slate-800 leading-relaxed w-full">
+            <p class="text-2xl font-extrabold text-[#002b66]">Hello, <span id="intro-names"></span>! Welcome to the activity!</p>
+            <p class="mt-3">Today you will use a simple method to start writing your first ideas for a research study.</p>
+            <p class="mt-3">You will think about four things:</p>
+            <ul class="mt-2 space-y-1 list-disc pl-6">
+              <li>the <strong class="text-[#002b66]">patient or population</strong></li>
+              <li>the <strong class="text-[#002b66]">intervention</strong></li>
+              <li>the <strong class="text-[#002b66]">comparison</strong></li>
+              <li>the <strong class="text-[#002b66]">outcomes</strong></li>
+            </ul>
+            <p class="mt-4 text-xl font-extrabold text-[#002b66]">Are you ready?</p>
+          </div>
+        </div>
+        <div class="mt-8 flex justify-between">
+          <button id="btn-back-intro" class="px-6 py-3 font-bold text-[#002b66] bg-slate-100 hover:bg-slate-200 rounded-xl">Back</button>
+          <button id="btn-next-intro" class="px-8 py-3 text-lg font-bold text-white bg-[#005aa9] hover:bg-[#002b66] rounded-xl shadow-md hover:-translate-y-0.5 transition-all">Next</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANTALLA 2: siguiente fase (se construirá con la imagen de Claudio) -->
+    <section id="screen-next" class="screen">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-10">
+        <div class="inline-flex items-center gap-2 bg-emerald-600 text-white font-extrabold uppercase tracking-wide text-sm sm:text-base px-4 py-2 rounded-full shadow-md">
+          <span aria-hidden="true">📱</span> Android is recommended
+        </div>
+        <h2 class="text-3xl sm:text-4xl font-extrabold leading-tight text-[#002b66] mt-4">Preparation Activity</h2>
+        <p class="text-lg text-slate-700 mt-2">Answer these questions briefly.</p>
+        <div id="voice-warning" class="hidden bg-red-50 border-l-4 border-[#dc2626] p-4 rounded-r-lg text-red-800 font-semibold mt-6"></div>
+        <div id="questions" class="mt-6"></div>
+        <p id="msg-prep" class="text-sm text-slate-500 mt-8 text-right">Answer all the questions to continue.</p>
+        <div class="mt-3 flex justify-between">
+          <button id="btn-back" class="px-6 py-3 font-bold text-[#002b66] bg-slate-100 hover:bg-slate-200 rounded-xl">Back</button>
+          <button id="btn-next-prep" disabled class="px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all bg-slate-300 cursor-not-allowed">Next</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANTALLA 3: preguntas por escrito, en las 5 partes del abstract -->
+    <section id="screen-writing" class="screen">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-10">
+        <h2 class="text-3xl sm:text-4xl font-extrabold leading-tight text-[#002b66]">Writing Activity</h2>
+        <p class="text-lg text-slate-700 mt-2">Answer these questions in writing.</p>
+        <div id="writing-parts" class="mt-6"></div>
+        <div class="mt-8 flex justify-between">
+          <button id="btn-back-writing" class="px-6 py-3 font-bold text-[#002b66] bg-slate-100 hover:bg-slate-200 rounded-xl">Back</button>
+          <button id="btn-preview" class="px-8 py-3 text-lg font-bold text-white bg-[#005aa9] hover:bg-[#002b66] rounded-xl shadow-md hover:-translate-y-0.5 transition-all">Preview</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANTALLA 5: vista previa para guardar en PDF -->
+    <section id="screen-preview" class="screen">
+      <div class="no-print flex flex-wrap justify-end gap-3 mb-4">
+        <button id="btn-close-preview" class="px-6 py-3 font-bold text-[#002b66] bg-white hover:bg-slate-200 border border-slate-300 rounded-xl">Close</button>
+        <button id="btn-save-pdf" class="px-8 py-3 text-lg font-bold text-white bg-[#005aa9] hover:bg-[#002b66] rounded-xl shadow-md hover:-translate-y-0.5 transition-all">Save as PDF</button>
+      </div>
+      <!-- Aviso al cerrar sin guardar (dentro de la página, sin ventanas del navegador) -->
+      <div id="confirm-close" class="no-print hidden bg-red-50 border-l-4 border-[#dc2626] p-5 rounded-r-lg mb-4">
+        <p class="font-bold text-red-800 text-lg">You haven't saved this. Are you sure you want to close?</p>
+        <div class="mt-4 flex flex-wrap gap-3">
+          <button id="btn-close-cancel" class="px-6 py-3 font-bold text-white bg-[#005aa9] hover:bg-[#002b66] rounded-xl">No, save it first</button>
+          <button id="btn-close-yes" class="px-6 py-3 font-bold text-[#002b66] bg-white hover:bg-slate-100 border border-slate-300 rounded-xl">Yes, close</button>
+        </div>
+      </div>
+      <div class="sheet" id="sheet"></div>
+    </section>
+
+  </main>
+
+  <!-- Pie -->
+  <footer class="bg-[#002b66] text-blue-100 text-xs sm:text-sm text-center py-4 px-4">
+    English for Specific Purposes (ESP) • Faculty of Medicine, University of Chile
+  </footer>
+
+<script>
+  // MODO REVISIÓN (solo para el profesor): se activa agregando ?review al final del enlace.
+  // Los estudiantes entran por el QR (sin ?review), así que nunca ven la barra.
+  const MODO_REVISION = new URLSearchParams(location.search).has('review');
+  const CLAVE = MODO_REVISION ? 'abstract-builder-review' : 'abstract-builder';  // guardado en este teléfono
+
+  // Datos del equipo (se usarán en el certificado al final)
+  const equipo = { integrantes: [], seccion: '', profesor: '', inicio: null }; // integrantes: [{nombre, carrera}]
+  const MIN_INTEGRANTES = 2; // por defecto se trabaja en parejas
+  const MAX_INTEGRANTES = 3; // a veces en tríos
+  const CARRERAS = ['Occupational Therapy', 'Nutrition', 'Physical Therapy', 'Speech Therapy',
+                    'Midwifery', 'Nursing', 'Medical Technology', 'Medicine'];
+
+  const membersBox = document.getElementById('members');
+  const btnAdd = document.getElementById('btn-add');
+  const inSection = document.getElementById('in-section');
+  const inTeacher = document.getElementById('in-teacher');
+  const btnStart = document.getElementById('btn-start');
+  const msgMissing = document.getElementById('msg-missing');
+
+  // Muestra una pantalla y oculta las demás
+  function mostrarPantalla(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+    if (typeof guardarPronto === 'function' ) { pantallaActual = id; guardarPronto(); }
+  }
+  let pantallaActual = 'screen-welcome';
+
+  // Agrega una fila para un integrante: etiqueta, nombre, menú de carrera y botón para quitar
+  function agregarIntegrante(enfocar) {
+    const fila = document.createElement('div');
+    fila.className = 'fila';
+    const clases = 'px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]';
+    fila.innerHTML =
+      '<p class="etiqueta font-semibold text-[#002b66] mb-1"></p>' +
+      '<div class="flex flex-row items-center gap-2">' +
+        '<input type="text" class="member flex-1 min-w-0 ' + clases + '" placeholder="Full name">' +
+        '<select class="major w-40 sm:w-64 shrink-0 bg-white ' + clases + '"><option value="">Choose major…</option>' +
+          CARRERAS.map(c => '<option>' + c + '</option>').join('') + '</select>' +
+        '<button type="button" title="Remove" class="quitar shrink-0 w-10 h-10 rounded-full text-slate-500 hover:text-white hover:bg-[#dc2626] font-bold text-xl">×</button>' +
+      '</div>';
+    const input = fila.querySelector('input');
+    input.addEventListener('input', revisarCampos);
+    input.addEventListener('keydown', alPresionarEnter);
+    fila.querySelector('select').addEventListener('change', revisarCampos);
+    fila.querySelector('.quitar').addEventListener('click', () => { fila.remove(); renumerar(); revisarCampos(); });
+    membersBox.appendChild(fila);
+    renumerar();
+    revisarCampos();
+    if (enfocar) input.focus();
+  }
+
+  // Actualiza "Member 1, 2, 3"; la X solo aparece en filas extra (más allá de la pareja)
+  function renumerar() {
+    const filas = [...membersBox.children];
+    filas.forEach((f, i) => {
+      f.querySelector('.etiqueta').textContent = 'Member ' + (i + 1);
+      f.querySelector('.quitar').style.display = i >= MIN_INTEGRANTES ? '' : 'none';
+    });
+    btnAdd.style.display = filas.length >= MAX_INTEGRANTES ? 'none' : '';
+  }
+
+  // Lista de integrantes completos {nombre, carrera}
+  function integrantes() {
+    return [...membersBox.children].map(f => ({
+      nombre: f.querySelector('.member').value.trim(),
+      carrera: f.querySelector('.major').value
+    }));
+  }
+
+  // Activa "Start" cuando hay al menos un nombre, la sección y el profesor
+  function revisarCampos() {
+    const listo = integrantes().every(m => m.nombre && m.carrera) && inSection.value.trim() && inTeacher.value.trim();
+    btnStart.disabled = !listo;
+    msgMissing.style.visibility = listo ? 'hidden' : 'visible';
+    btnStart.className = 'px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all ' +
+      (listo ? 'bg-[#005aa9] hover:bg-[#002b66] hover:-translate-y-0.5' : 'bg-slate-300 cursor-not-allowed');
+  }
+
+  function alPresionarEnter(e) {
+    if (e.key === 'Enter' && !btnStart.disabled) btnStart.click();
+  }
+
+  btnAdd.addEventListener('click', () => agregarIntegrante(true));
+  [inSection, inTeacher].forEach(el => {
+    el.addEventListener('input', revisarCampos);
+    el.addEventListener('keydown', alPresionarEnter);
+  });
+
+  // Empieza con dos filas (parejas)
+  for (let i = 0; i < MIN_INTEGRANTES; i++) agregarIntegrante(false);
+
+  btnStart.addEventListener('click', () => {
+    equipo.integrantes = integrantes();
+    equipo.seccion = inSection.value.trim();
+    equipo.profesor = inTeacher.value.trim();
+    if (!equipo.inicio) equipo.inicio = Date.now(); // el tiempo empieza aquí
+    const nombres = equipo.integrantes.map(m => m.nombre.split(' ')[0]);
+    document.getElementById('intro-names').textContent =
+      nombres.length > 1 ? nombres.slice(0, -1).join(', ') + ' and ' + nombres[nombres.length - 1] : nombres[0];
+    mostrarPantalla('screen-intro');
+  });
+  document.getElementById('btn-back-intro').onclick = () => mostrarPantalla('screen-welcome');
+  document.getElementById('btn-next-intro').onclick = () => mostrarPantalla('screen-next');
+
+  document.getElementById('btn-back').addEventListener('click', () => { detenerMicrofono(true); mostrarPantalla('screen-intro'); });
+
+  // ===================== PREPARATION ACTIVITY: dictado por voz =====================
+  const PREGUNTAS = [
+    'Patient/Population: Who did you study?',
+    'Intervention: What did you give or change?',
+    'Comparison: Compared to what?',
+    'Outcome: What did you measure?',
+    'Result: What did you find? (Invent a number.)'
+  ];
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const respuestas = PREGUNTAS.map(() => '');  // texto final de cada pregunta, tal como se reconoció
+  let rec = null;        // reconocedor activo (solo uno a la vez)
+  let activa = -1;       // índice de la pregunta que está escuchando
+
+  // Construye un bloque por pregunta: pregunta, micrófono, estado, transcripción y "Record again"
+  const contPreguntas = document.getElementById('questions');
+  PREGUNTAS.forEach((q, i) => {
+    const bloque = document.createElement('div');
+    bloque.className = 'border-t border-slate-200 pt-6 mt-6 first:border-t-0 first:pt-0 first:mt-0';
+    bloque.innerHTML =
+      '<p class="text-xl text-[#002b66]"><span class="font-extrabold">' + (i + 1) + '. ' + q.split(': ')[0] + ':</span> ' +
+        '<span class="font-semibold">' + q.split(': ')[1] + '</span></p>' +
+      '<div class="flex items-center gap-4 mt-4">' +
+        '<button class="mic-btn" id="mic-' + i + '" aria-label="Start recording">🎤</button>' +
+        '<div class="flex-1 min-w-0">' +
+          '<p class="font-extrabold text-slate-800" id="state-' + i + '">Tap to speak</p>' +
+          '<button class="mt-2 px-4 py-2 font-bold text-[#002b66] bg-slate-100 hover:bg-slate-200 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed" id="redo-' + i + '" disabled>↺ Record again</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="transcript mt-4" id="transcript-' + i + '" aria-live="polite"></div>';
+    contPreguntas.appendChild(bloque);
+    document.getElementById('mic-' + i).onclick = () => {
+      if (activa === i && rec) rec.stop(); else empezar(i);
+    };
+    document.getElementById('redo-' + i).onclick = () => {
+      respuestas[i] = ''; dibujar(i, ''); estado(i);
+    };
+  });
+
+  // Dibuja la transcripción: texto final + texto provisional en gris
+  function dibujar(i, provisional) {
+    const box = document.getElementById('transcript-' + i);
+    box.textContent = respuestas[i];
+    if (provisional) {
+      const span = document.createElement('span');
+      span.className = 'interim';
+      span.textContent = (respuestas[i] ? ' ' : '') + provisional;
+      box.appendChild(span);
+    }
+    document.getElementById('redo-' + i).disabled = activa === i || !respuestas[i].trim();
+    revisarPreparacion();
+    if (!provisional) guardarPronto();
+  }
+
+  // "Next" se activa cuando las 5 preguntas tienen respuesta y no hay micrófono abierto
+  function revisarPreparacion() {
+    const listo = activa === -1 && respuestas.every(r => r.trim());
+    const b = document.getElementById('btn-next-prep');
+    b.disabled = !listo;
+    document.getElementById('msg-prep').style.visibility = listo ? 'hidden' : 'visible';
+    b.className = 'px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all ' +
+      (listo ? 'bg-[#005aa9] hover:bg-[#002b66] hover:-translate-y-0.5' : 'bg-slate-300 cursor-not-allowed');
+  }
+  document.getElementById('btn-next-prep').onclick = () => { detenerMicrofono(true); mostrarPantalla('screen-writing'); };
+
+  // Actualiza botón y texto de estado de una pregunta
+  function estado(i) {
+    const escuchando = activa === i;
+    const mic = document.getElementById('mic-' + i);
+    mic.classList.toggle('listening', escuchando);
+    mic.textContent = escuchando ? '⏹' : '🎤';
+    mic.setAttribute('aria-label', escuchando ? 'Stop recording' : 'Start recording');
+    document.getElementById('state-' + i).textContent = escuchando ? 'Listening… tap to stop'
+      : (respuestas[i] ? 'Tap to add more' : 'Tap to speak');
+    dibujar(i, '');
+  }
+
+  // Detiene el micrófono activo (abortar = descartar lo último, al cambiar de pantalla)
+  function detenerMicrofono(abortar) {
+    if (rec) { try { abortar ? rec.abort() : rec.stop(); } catch (e) {} }
+  }
+
+  function empezar(i) {
+    if (!Recognition) {
+      problemaVoz('Voice input does not work in this browser. Please open this page in Chrome on Android.');
+      return;
+    }
+    if (rec) {                       // si otra pregunta estaba escuchando, se cierra
+      const anterior = activa;
+      rec.onend = null; rec.onresult = null; rec.onerror = null;
+      try { rec.abort(); } catch (e) {}
+      rec = null; activa = -1;
+      if (anterior >= 0) estado(anterior);
+    }
+    document.getElementById('voice-warning').classList.add('hidden');
+    const r = new Recognition();     // un reconocedor NUEVO en cada inicio
+    r.lang = 'en-US';
+    r.continuous = true;
+    r.interimResults = true;
+    r.onresult = (e) => {
+      let provisional = '';
+      for (let k = e.resultIndex; k < e.results.length; k++) {
+        const texto = e.results[k][0].transcript.trim();
+        // Se guarda tal como se reconoció: sin correcciones
+        if (e.results[k].isFinal) respuestas[i] = (respuestas[i] ? respuestas[i] + ' ' : '') + texto;
+        else provisional += texto + ' ';
+      }
+      dibujar(i, provisional.trim());
+    };
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        problemaVoz('The microphone is blocked. Allow the microphone for this page and try again.');
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        problemaVoz('Voice input is not available right now (' + e.error + '). Check your internet connection and try again.');
+      }
+    };
+    r.onend = () => { if (rec === r) { rec = null; activa = -1; estado(i); } };  // sin reinicio automático
+    try { r.start(); rec = r; activa = i; estado(i); } catch (err) { rec = null; activa = -1; estado(i); }
+  }
+
+  // ===================== WRITING ACTIVITY: respuestas escritas =====================
+  const PARTES = [
+    { titulo: '1. Introduction / Background', preguntas: [
+      ['What is the health problem?', '___ is a common problem in ___.'],
+      ['What do people use now, and why is it not enough?', 'Currently, ___ is used. However, ___.'],
+      ['What do we still not know?', 'Little is known about ___.'] ] },
+    { titulo: '2. Purpose / Objectives', preguntas: [
+      ['What do you want to find out?', 'To evaluate / compare / identify ___ in ___.'] ] },
+    { titulo: '3. Methods', preguntas: [
+      ['Who took part, and how many?', '___ patients / students from ___ were included.'],
+      ['What did you do, and for how long?', 'Group A received ___ for ___ weeks. Group B ___.'],
+      ['What did you measure, and how did you compare the groups?', '___ was measured with ___. Groups were compared using ___.'] ] },
+    { titulo: '4. Findings / Results', preguntas: [
+      ['What was the main result, with numbers?', '___ was higher / lower in ___ (__%) than in ___ (__%).'],
+      ['Was the difference significant? Was there a second result?', '(p < 0.05). In addition, ___.'] ] },
+    { titulo: '5. Discussion / Conclusion', preguntas: [
+      ['What is the answer to your objective?', '___ improves / reduces / is associated with ___.'],
+      ['Who can use this, and what is next?', '___ could use ___. Future studies should ___.'] ] }
+  ];
+  const escritas = PARTES.map(() => '');   // una respuesta escrita por cada parte del abstract
+  (function construirEscritura() {
+    const cont = document.getElementById('writing-parts');
+    PARTES.forEach((parte, j) => {
+      const bloque = document.createElement('div');
+      bloque.className = j ? 'border-t border-slate-200 pt-6 mt-6' : '';
+      // preguntas agrupadas y, debajo, una sola casilla para toda la parte
+      bloque.innerHTML =
+        '<h3 class="text-xs uppercase tracking-wider font-bold text-[#005aa9] mb-3">' + parte.titulo + '</h3>' +
+        '<ul class="space-y-1">' + parte.preguntas.map(([q]) =>
+          '<li class="text-lg font-bold text-[#002b66]">' + q + '</li>').join('') + '</ul>' +
+        '<textarea id="w-' + j + '" rows="4" aria-label="' + parte.titulo + '" ' +
+        'placeholder="' + parte.preguntas.map(([, inicio]) => inicio).join(' ') + '" ' +
+        'class="w-full mt-3 px-4 py-3 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]"></textarea>';
+      cont.appendChild(bloque);
+      bloque.querySelector('textarea').addEventListener('input', e => { escritas[j] = e.target.value; guardarPronto(); });
+    });
+  })();
+  document.getElementById('btn-back-writing').onclick = () => mostrarPantalla('screen-next');
+
+  // ===================== PREVIEW: hoja para guardar en PDF =====================
+  let guardado = false;   // se marca cuando el estudiante usa "Save as PDF"
+
+  // Crea un elemento con clase y texto (el texto del estudiante se inserta como texto, nunca como HTML)
+  function el(tag, clase, texto) {
+    const e = document.createElement(tag);
+    if (clase) e.className = clase;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  function vacio(t) { return t && t.trim() ? t.trim() : '—'; }
+
+  function construirHoja() {
+    const hoja = document.getElementById('sheet');
+    hoja.innerHTML = '';
+    // Encabezado de la hoja
+    hoja.appendChild(el('p', 'text-xs uppercase tracking-wider font-bold text-[#005aa9]', 'Faculty of Medicine • University of Chile'));
+    hoja.appendChild(el('h2', 'text-3xl font-extrabold text-[#002b66] leading-tight', 'Abstract Builder'));
+    hoja.appendChild(el('p', 'text-slate-600', 'English for Specific Purposes (ESP) • ' +
+      new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })));
+
+    // 1. Team information
+    hoja.appendChild(el('h3', '', '1. Team Information'));
+    const tabla = el('table', 'w-full mt-3 text-left border-collapse');
+    const cab = el('tr', 'border-b border-slate-300');
+    ['Member', 'Name', 'Major'].forEach(t => cab.appendChild(el('th', 'py-1 pr-4 font-bold text-[#002b66]', t)));
+    tabla.appendChild(cab);
+    equipo.integrantes.forEach((m, i) => {
+      const f = el('tr', 'border-b border-slate-200');
+      f.appendChild(el('td', 'py-1 pr-4', String(i + 1)));
+      f.appendChild(el('td', 'py-1 pr-4', vacio(m.nombre)));
+      f.appendChild(el('td', 'py-1 pr-4', vacio(m.carrera)));
+      tabla.appendChild(f);
+    });
+    hoja.appendChild(tabla);
+    const datos = el('p', 'mt-3');
+    datos.append(el('strong', '', 'Section: '), vacio(equipo.seccion), '     ', el('strong', '', 'Teacher: '), vacio(equipo.profesor));
+    hoja.appendChild(datos);
+
+    // 2. Brainstorming (respuestas dictadas)
+    hoja.appendChild(el('h3', '', '2. Brainstorming'));
+    PREGUNTAS.forEach((q, i) => {
+      hoja.appendChild(el('p', 'font-bold text-[#002b66] mt-3', (i + 1) + '. ' + q));
+      hoja.appendChild(el('p', 'txt', vacio(respuestas[i])));
+    });
+
+    // 3. Abstract draft (respuestas escritas)
+    hoja.appendChild(el('h3', '', '3. Abstract Draft'));
+    PARTES.forEach((parte, j) => {
+      hoja.appendChild(el('p', 'font-bold text-[#002b66] mt-3', parte.titulo));
+      hoja.appendChild(el('p', 'txt', vacio(escritas[j])));
+    });
+  }
+
+  document.getElementById('btn-preview').onclick = () => {
+    construirHoja();
+    guardado = false;
+    document.getElementById('confirm-close').classList.add('hidden');
+    mostrarPantalla('screen-preview');
+  };
+  document.getElementById('btn-save-pdf').onclick = () => {
+    document.getElementById('confirm-close').classList.add('hidden');
+    guardado = true;
+    window.print();   // en la ventana de impresión se elige "Save as PDF" / "Guardar como PDF"
+  };
+  document.getElementById('btn-close-preview').onclick = () => {
+    if (guardado) { mostrarPantalla('screen-writing'); return; }
+    const c = document.getElementById('confirm-close');
+    c.classList.remove('hidden');
+    c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  document.getElementById('btn-close-cancel').onclick = () => document.getElementById('confirm-close').classList.add('hidden');
+  document.getElementById('btn-close-yes').onclick = () => mostrarPantalla('screen-writing');
+
+  function problemaVoz(msg) {
+    const w = document.getElementById('voice-warning');
+    w.textContent = msg;
+    w.classList.remove('hidden');
+    w.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // ===================== AUTOGUARDADO EN ESTE TELÉFONO =====================
+  // Red de seguridad durante la clase (si se cierra la pestaña o se bloquea el teléfono).
+  // El guardado real es el PDF.
+  function guardar() {
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify({ equipo, respuestas, escritas, pantalla: pantallaActual, t: Date.now() }));
+    } catch (e) {}
+  }
+  let temporizador;
+  function guardarPronto() { clearTimeout(temporizador); temporizador = setTimeout(guardar, 400); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardar(); });
+  window.addEventListener('pagehide', guardar);
+
+  // Recupera lo guardado (si el estudiante recarga la página)
+  function recuperar() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) {}
+    if (!d || !d.equipo || !d.equipo.integrantes || !d.equipo.integrantes.length) return false;
+    Object.assign(equipo, d.equipo);
+    // filas de integrantes
+    membersBox.innerHTML = '';
+    equipo.integrantes.forEach(() => agregarIntegrante(false));
+    [...membersBox.children].forEach((f, i) => {
+      f.querySelector('.member').value = equipo.integrantes[i].nombre;
+      f.querySelector('.major').value = equipo.integrantes[i].carrera;
+    });
+    inSection.value = equipo.seccion; inTeacher.value = equipo.profesor;
+    revisarCampos();
+    const nombres = equipo.integrantes.map(m => m.nombre.split(' ')[0]);
+    document.getElementById('intro-names').textContent =
+      nombres.length > 1 ? nombres.slice(0, -1).join(', ') + ' and ' + nombres[nombres.length - 1] : nombres[0];
+    (d.respuestas || []).forEach((t, i) => { if (i < respuestas.length) { respuestas[i] = t || ''; estado(i); } });
+    (d.escritas || []).forEach((t, j) => {
+      if (j < escritas.length) { escritas[j] = t || ''; document.getElementById('w-' + j).value = escritas[j]; }
+    });
+    let destino = d.pantalla || 'screen-welcome';
+    if (destino === 'screen-preview') { construirHoja(); }
+    mostrarPantalla(destino);
+    return true;
+  }
+
+  // Arranque: si había trabajo guardado en este teléfono, se recupera
+  recuperar();
+
+  // Barra de revisión: botones para ir directo a cada página
+  if (MODO_REVISION) {
+    const PAGINAS = [['screen-welcome', '1 Sign in'], ['screen-intro', '2 Toucan'],
+                     ['screen-next', '3 Preparation'], ['screen-writing', '4 Writing'], ['screen-preview', '5 Preview']];
+    const barra = document.createElement('div');
+    barra.className = 'fixed bottom-3 left-1/2 -translate-x-1/2 z-50 flex flex-wrap justify-center items-center gap-1 ' +
+                      'bg-[#002b66] text-white text-sm px-3 py-2 rounded-2xl shadow-xl max-w-[95vw]';
+    barra.innerHTML = '<span class="font-bold text-blue-200 mr-1">REVIEW MODE</span>';
+    PAGINAS.forEach(([id, nombre]) => {
+      const b = document.createElement('button');
+      b.textContent = nombre;
+      b.className = 'px-3 py-1 rounded-lg bg-white/10 hover:bg-white/25 font-semibold';
+      b.onclick = () => {
+        // nombres de ejemplo para que el saludo del tucán se vea completo
+        if (!document.getElementById('intro-names').textContent) document.getElementById('intro-names').textContent = 'Ana and Pedro';
+        detenerMicrofono(true);
+        if (id === 'screen-preview') llenarEjemplo();
+        mostrarPantalla(id);
+      };
+      barra.appendChild(b);
+    });
+    document.body.appendChild(barra);
+
+    // Datos de ejemplo para revisar la vista previa (solo en modo revisión y solo si está vacío)
+    function llenarEjemplo() {
+      if (!equipo.integrantes.length) {
+        equipo.integrantes = [{ nombre: 'Ana Pérez', carrera: 'Nursing' }, { nombre: 'Pedro Soto', carrera: 'Medicine' }];
+        equipo.seccion = 'Section 3'; equipo.profesor = 'Prof. Soto';
+      }
+      const ej1 = ['older adults with high blood pressure', 'a daily text message to remember the pills',
+                   'patients with no text message', 'if they take their pills', '88 percent took their pills and 67 percent in the other group'];
+      ej1.forEach((t, i) => { if (!respuestas[i]) respuestas[i] = t; });
+      const ej2 = ['High blood pressure is a common problem in older adults in Chile. Currently, doctors give printed instructions. However, these do not always help. Little is known about text-message reminders.',
+                   'To evaluate the effect of daily text-message reminders on medication adherence in older adults.',
+                   '120 patients from a primary care center in Santiago were included. Group A received a daily text message for 12 weeks. Group B received usual care. Adherence was measured with pill counts.',
+                   'Adherence was higher in Group A (88%) than in Group B (67%) (p < 0.01).',
+                   'Daily text-message reminders improve adherence. Primary care centers could use this low-cost tool.'];
+      ej2.forEach((t, j) => { if (!escritas[j]) escritas[j] = t; });
+      construirHoja(); guardado = false;
+    }
+    document.querySelector('footer').style.paddingBottom = '5rem';
+  }
+</script>
+</body>
+</html>
