@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Patient's History Builder</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  /* Paleta de la guía de estilo de las apps (igual que Abstract Builder) */
+  body {
+    font-family: 'Aptos', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+  .header-grad { background: linear-gradient(135deg, #002b66 0%, #004085 100%); }
+  .screen { display: none; }
+  .screen.active { display: block; animation: aparecer 0.25s ease-out; }
+  @keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  /* Cada respuesta nueva aparece suavemente en la cascada */
+  .paso { animation: aparecer 0.3s ease-out; }
+  /* Respuestas anteriores: solo lectura */
+  .respondida { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #005aa9; border-radius: 0.75rem; }
+  .respondida .txt { white-space: pre-wrap; user-select: text; }
+  /* Barra de progreso con dibujo: el lápiz avanza mientras escriben y al llegar al mínimo cambia a ✅ */
+  .barra { position: relative; height: 1.1rem; background: #e2e8f0; border-radius: 999px; margin-right: 1.6rem; }
+  .barra .relleno { height: 100%; width: 0; background: #005aa9; border-radius: 999px; transition: width .2s ease, background .2s ease; }
+  .barra .icono { position: absolute; top: 50%; left: 0; transform: translate(-30%, -50%); font-size: 1.5rem; line-height: 1; transition: left .2s ease; }
+  .barra.lista .relleno { background: #15803d; }
+  /* Vista previa tipo hoja impresa */
+  .sheet { max-width: 800px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1;
+           box-shadow: 0 10px 25px rgba(15,23,42,0.15); padding: 2.5rem; }
+  .sheet h3 { color: #002b66; font-weight: 800; font-size: 1.25rem; border-bottom: 2px solid #002b66; padding-bottom: .25rem; margin-top: 1.75rem; }
+  .sheet .txt { font-family: Georgia, 'Times New Roman', serif; font-size: 1.05rem; line-height: 1.6; white-space: pre-wrap; }
+  @media print {
+    @page { size: A4; margin: 15mm; }
+    body { background: #fff !important; }
+    header, footer, .no-print, .fixed { display: none !important; }
+    main { padding: 0 !important; max-width: none !important; }
+    .screen { display: none !important; }
+    #screen-preview { display: block !important; animation: none !important; }
+    .sheet { box-shadow: none; border: none; padding: 0; max-width: none; }
+    .sheet h3 { break-after: avoid; }
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Encabezado -->
+  <header class="header-grad text-white shadow-md">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center gap-3">
+      <div class="w-11 h-11 rounded-full bg-white/10 border border-white/20 flex items-center justify-center font-extrabold text-sm">B1</div>
+      <div>
+        <p class="text-xs uppercase tracking-wider font-bold text-blue-200">Faculty of Medicine • University of Chile</p>
+        <p class="font-bold text-base sm:text-lg">Inglés 3 Preintermedio B1</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
+
+    <!-- PÁGINA 1: registro individual -->
+    <section id="screen-welcome" class="screen active">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-10">
+        <p class="text-xs uppercase tracking-widest font-bold text-[#005aa9]">Clinical Interview • Patients</p>
+        <h1 class="text-3xl sm:text-4xl font-extrabold leading-tight text-[#002b66] mt-1">Patient's History <span class="text-xl sm:text-2xl font-bold">Builder</span></h1>
+        <p class="text-slate-600 mt-1">By Prof. Claudio A. Soto Garrido</p>
+
+        <div class="border-t border-slate-200 pt-6 mt-8">
+          <p class="text-xs uppercase tracking-wider font-bold text-slate-500 mb-4">Your information</p>
+          <div>
+            <label for="in-name" class="block font-semibold text-slate-800 mb-1">Your name and major</label>
+            <div class="flex flex-row items-center gap-2">
+              <input id="in-name" type="text" placeholder="Full name"
+                class="flex-1 min-w-0 px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]">
+              <select id="in-major" aria-label="Your major"
+                class="w-40 sm:w-64 shrink-0 bg-white px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]">
+                <option value="">Choose major…</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2 mt-6">
+            <div>
+              <label for="in-section" class="block font-semibold text-slate-800 mb-1">Your section</label>
+              <input id="in-section" type="text" placeholder="e.g. Section 3"
+                class="w-full px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]">
+            </div>
+            <div>
+              <label for="in-teacher" class="block font-semibold text-slate-800 mb-1">Your teacher's name</label>
+              <input id="in-teacher" type="text" placeholder="e.g. Prof. Soto"
+                class="w-full px-4 py-3.5 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]">
+            </div>
+          </div>
+          <p id="msg-missing" class="text-sm text-slate-500 mt-4">Please complete your name, major, section and teacher's name to start.</p>
+          <div class="mt-6 flex justify-end">
+            <button id="btn-start" disabled
+              class="px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all bg-slate-300 cursor-not-allowed">Start</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PÁGINAS DE PREGUNTAS: una página por pregunta; arriba, las respuestas anteriores (solo lectura) -->
+    <section id="screen-questions" class="screen">
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-10">
+        <h2 class="text-3xl sm:text-4xl font-extrabold leading-tight text-[#002b66]">Your Patient</h2>
+        <!-- respuestas anteriores -->
+        <div id="answered" class="mt-6 space-y-4"></div>
+        <!-- pregunta y campo(s) de esta página -->
+        <div class="mt-6">
+          <p id="current-q" class="text-xl font-bold text-[#002b66]"></p>
+          <div id="fields" class="space-y-5"></div>
+          <p id="msg-answer" class="text-sm text-slate-500 mt-4 text-right"></p>
+          <div class="mt-3 flex justify-end">
+            <button id="btn-continue" disabled
+              class="px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all bg-slate-300 cursor-not-allowed">Continue</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PÁGINA FINAL: vista previa para guardar en PDF -->
+    <section id="screen-preview" class="screen">
+      <div class="no-print flex flex-wrap justify-end gap-3 mb-4">
+        <button id="btn-close-preview" class="px-6 py-3 font-bold text-[#002b66] bg-white hover:bg-slate-200 border border-slate-300 rounded-xl">Close</button>
+        <button id="btn-save-pdf" class="px-8 py-3 text-lg font-bold text-white bg-[#005aa9] hover:bg-[#002b66] rounded-xl shadow-md hover:-translate-y-0.5 transition-all">Save as PDF</button>
+      </div>
+      <!-- Aviso al cerrar sin guardar (dentro de la página, sin ventanas del navegador) -->
+      <div id="confirm-close" class="no-print hidden bg-red-50 border-l-4 border-[#dc2626] p-5 rounded-r-lg mb-4">
+        <p class="font-bold text-red-800 text-lg">You haven't saved this. Are you sure you want to close?</p>
+        <div class="mt-4 flex flex-wrap gap-3">
+          <button id="btn-close-cancel" class="px-6 py-3 font-bold text-white bg-[#005aa9] hover:bg-[#002b66] rounded-xl">No, save it first</button>
+          <button id="btn-close-yes" class="px-6 py-3 font-bold text-[#002b66] bg-white hover:bg-slate-100 border border-slate-300 rounded-xl">Yes, close</button>
+        </div>
+      </div>
+      <div class="sheet" id="sheet"></div>
+    </section>
+
+  </main>
+
+  <!-- Pie -->
+  <footer class="bg-[#002b66] text-blue-100 text-xs sm:text-sm text-center py-4 px-4">
+    Inglés 3 Preintermedio B1 • Faculty of Medicine, University of Chile
+  </footer>
+
+<script>
+  // MODO REVISIÓN (solo para el profesor): se activa agregando ?review al final del enlace.
+  // MODO REVISIÓN (solo para el profesor): se activa agregando ?review al final del enlace.
+  const MODO_REVISION = new URLSearchParams(location.search).has('review');
+  const CLAVE = MODO_REVISION ? 'patient-builder-review' : 'patient-builder';  // guardado en este teléfono
+
+  const CARRERAS = ['Occupational Therapy', 'Nutrition', 'Physical Therapy', 'Speech Therapy',
+                    'Midwifery', 'Nursing', 'Medical Technology', 'Medicine'];
+
+  // Las 6 preguntas, en el orden aprobado por Claudio (16-dic-2026)
+  const PREGUNTAS = [
+    'Imagine your patient. Who are they? Describe them.',
+    'Before you can help this patient, what do you need to know? Write as many ideas as you can.',
+    "What is missing? Think about your patient's past, present and future.",
+    'What information is most important for your profession? Why?',
+    "Think about your patient's health problems, now and in the past. Ask the 5 Ws and 1 H to learn more: Who? What? When? Where? Why? How?",
+    'Look at your list. Can you classify your ideas into groups? Give each group a name.'
+  ];
+
+  // Mínimo de caracteres: 100 por página; en la de 5W + 1H, 40 en cada uno de sus 6 campos
+  const MINIMO = 100;
+  const PAGINA_5W = 4;
+  const PREGUNTAS_5W = ['Who?', 'What?', 'When?', 'Where?', 'Why?', 'How?'];
+  const MINIMO_5W = 40;
+
+  // Datos del estudiante y respuestas
+  const estudiante = { nombre: '', carrera: '', seccion: '', profesor: '' };
+  const respuestas = PREGUNTAS.map(() => '');   // una respuesta por página
+  let pagina = 0;   // página de pregunta actual (0 a 5)
+  const campos = PREGUNTAS.map((_, i) => (i === PAGINA_5W ? PREGUNTAS_5W : ['']).map(() => ''));  // texto de cada campo
+  let pantallaActual = 'screen-welcome';
+
+  const inName = document.getElementById('in-name');
+  const inMajor = document.getElementById('in-major');
+  const inSection = document.getElementById('in-section');
+  const inTeacher = document.getElementById('in-teacher');
+  const btnStart = document.getElementById('btn-start');
+  CARRERAS.forEach(c => inMajor.appendChild(new Option(c, c)));
+
+  // Muestra una pantalla y oculta las demás
+  function mostrarPantalla(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+    pantallaActual = id;
+    guardarPronto();
+  }
+
+  // Botón azul activo o gris desactivado
+  function activarBoton(b, listo) {
+    b.disabled = !listo;
+    b.className = 'px-8 py-3 text-lg font-bold text-white rounded-xl shadow-md transition-all ' +
+      (listo ? 'bg-[#005aa9] hover:bg-[#002b66] hover:-translate-y-0.5' : 'bg-slate-300 cursor-not-allowed');
+  }
+
+  // ===================== PÁGINA 1: registro =====================
+  function revisarCampos() {
+    const listo = inName.value.trim() && inMajor.value && inSection.value.trim() && inTeacher.value.trim();
+    activarBoton(btnStart, !!listo);
+    document.getElementById('msg-missing').style.visibility = listo ? 'hidden' : 'visible';
+  }
+  [inName, inSection, inTeacher].forEach(el => {
+    el.addEventListener('input', revisarCampos);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !btnStart.disabled) btnStart.click(); });
+  });
+  inMajor.addEventListener('change', revisarCampos);
+
+  btnStart.addEventListener('click', () => {
+    estudiante.nombre = inName.value.trim();
+    estudiante.carrera = inMajor.value;
+    estudiante.seccion = inSection.value.trim();
+    estudiante.profesor = inTeacher.value.trim();
+    irAPagina(pagina);
+  });
+
+  // ===================== PÁGINAS DE PREGUNTAS =====================
+  const btnContinue = document.getElementById('btn-continue');
+  const claseCaja = 'w-full mt-2 px-4 py-3 text-lg rounded-xl border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#005aa9]';
+
+  function minimoDe(n) { return n === PAGINA_5W ? MINIMO_5W : MINIMO; }
+  function largo(t) { return t.trim().length; }
+
+  // Respuesta completa de una página (en la de 5W + 1H se juntan los 6 campos)
+  function componer(n) {
+    if (n !== PAGINA_5W) return campos[n][0].trim();
+    return PREGUNTAS_5W.map((q, k) => q + ' ' + campos[n][k].trim()).join('\n');
+  }
+
+  // Muestra la página n: respuestas anteriores (solo lectura), la pregunta y su(s) campo(s)
+  function irAPagina(n) {
+    pagina = n;
+    const lista = document.getElementById('answered');
+    lista.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const b = el('div', 'respondida p-4');
+      b.appendChild(el('p', 'font-bold text-[#002b66]', 'Answer ' + (i + 1)));
+      b.appendChild(el('p', 'txt text-lg text-slate-800 mt-1', respuestas[i]));
+      lista.appendChild(b);
+    }
+    lista.classList.toggle('hidden', n === 0);
+    // en la página 5W + 1H la lista "Who? What?..." va en los campos, no en la pregunta
+    document.getElementById('current-q').textContent = n === PAGINA_5W ? PREGUNTAS[n].replace(/ Who\?.*$/, '') : PREGUNTAS[n];
+    const cont = document.getElementById('fields');
+    cont.innerHTML = '';
+    campos[n].forEach((valor, k) => {
+      const bloque = el('div');
+      if (n === PAGINA_5W) bloque.appendChild(el('label', 'block text-lg font-extrabold text-[#002b66]', PREGUNTAS_5W[k]));
+      const caja = el('textarea', claseCaja);
+      caja.rows = n === PAGINA_5W ? 2 : 5;
+      caja.placeholder = 'Write your answer here.';
+      caja.setAttribute('aria-label', n === PAGINA_5W ? PREGUNTAS_5W[k] : PREGUNTAS[n]);
+      caja.value = valor;
+      // barra de progreso de este campo
+      const fila = el('div', 'flex items-center gap-3 mt-3');
+      const barra = el('div', 'barra flex-1');
+      const relleno = el('div', 'relleno'); const icono = el('span', 'icono', '✏️');
+      barra.append(relleno, icono);
+      const cuenta = el('span', 'text-sm font-semibold text-slate-600 w-20 text-right shrink-0');
+      fila.append(barra, cuenta);
+      function actualizar() {
+        const min = minimoDe(n), l = largo(caja.value), pct = Math.min(l / min, 1) * 100;
+        relleno.style.width = pct + '%';
+        icono.style.left = pct + '%';
+        icono.textContent = l >= min ? '✅' : '✏️';
+        barra.classList.toggle('lista', l >= min);
+        cuenta.textContent = Math.min(l, min) + ' / ' + min;
+      }
+      caja.addEventListener('input', () => { campos[n][k] = caja.value; actualizar(); revisarRespuesta(); guardarPronto(); });
+      bloque.append(caja, fila);
+      cont.appendChild(bloque);
+      actualizar();
+    });
+    revisarRespuesta();
+    mostrarPantalla('screen-questions');
+    cont.querySelector('textarea').focus({ preventScroll: true });
+  }
+
+  // Continue se activa cuando cada campo de la página llega a su mínimo
+  function revisarRespuesta() {
+    const listo = campos[pagina].every(t => largo(t) >= minimoDe(pagina));
+    activarBoton(btnContinue, listo);
+    const msg = document.getElementById('msg-answer');
+    msg.textContent = pagina === PAGINA_5W ? 'Write at least ' + MINIMO_5W + ' characters in each box to continue.'
+                                            : 'Write at least ' + MINIMO + ' characters to continue.';
+    msg.style.visibility = listo ? 'hidden' : 'visible';
+  }
+
+  // Continue: pasa a la página siguiente; después de la última, a la vista previa
+  btnContinue.addEventListener('click', () => {
+    if (btnContinue.disabled) return;
+    respuestas[pagina] = componer(pagina);
+    if (pagina < PREGUNTAS.length - 1) irAPagina(pagina + 1);
+    else abrirVistaPrevia();
+  });
+
+  // ===================== VISTA PREVIA: hoja para guardar en PDF =====================
+  let guardado = false;   // se marca cuando el estudiante usa "Save as PDF"
+
+  // Crea un elemento con clase y texto (el texto del estudiante se inserta como texto, nunca como HTML)
+  function el(tag, clase, texto) {
+    const e = document.createElement(tag);
+    if (clase) e.className = clase;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  function vacio(t) { return t && t.trim() ? t.trim() : '—'; }
+
+  function construirHoja() {
+    const hoja = document.getElementById('sheet');
+    hoja.innerHTML = '';
+    hoja.appendChild(el('p', 'text-xs uppercase tracking-wider font-bold text-[#005aa9]', 'Faculty of Medicine • University of Chile'));
+    // título: "Patient's History" grande y "Builder" más pequeño
+    const titulo = el('h2', 'text-3xl font-extrabold text-[#002b66] leading-tight', "Patient's History ");
+    titulo.appendChild(el('span', 'text-xl font-bold', 'Builder'));
+    hoja.appendChild(titulo);
+    hoja.appendChild(el('p', 'text-slate-600', 'Inglés 3 Preintermedio B1 • ' +
+      new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })));
+
+    // 1. Datos del estudiante
+    hoja.appendChild(el('h3', '', '1. Student Information'));
+    const datos = el('div', 'mt-3 space-y-1');
+    [['Name: ', estudiante.nombre], ['Major: ', estudiante.carrera],
+     ['Section: ', estudiante.seccion], ['Teacher: ', estudiante.profesor]].forEach(([k, v]) => {
+      const p = el('p');
+      p.append(el('strong', '', k), vacio(v));
+      datos.appendChild(p);
+    });
+    hoja.appendChild(datos);
+
+    // 2. Preguntas y respuestas
+    hoja.appendChild(el('h3', '', '2. Your Patient'));
+    PREGUNTAS.forEach((q, i) => {
+      hoja.appendChild(el('p', 'font-bold text-[#002b66] mt-3', (i + 1) + '. ' + q));
+      hoja.appendChild(el('p', 'txt', vacio(respuestas[i])));
+    });
+  }
+
+  function abrirVistaPrevia() {
+    construirHoja();
+    guardado = false;
+    document.getElementById('confirm-close').classList.add('hidden');
+    mostrarPantalla('screen-preview');
+  }
+    document.getElementById('btn-save-pdf').onclick = () => {
+    document.getElementById('confirm-close').classList.add('hidden');
+    guardado = true;
+    window.print();   // en la ventana de impresión se elige "Save as PDF" / "Guardar como PDF"
+  };
+  document.getElementById('btn-close-preview').onclick = () => {
+    if (guardado) { irAPagina(PREGUNTAS.length - 1); return; }
+    const c = document.getElementById('confirm-close');
+    c.classList.remove('hidden');
+    c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  document.getElementById('btn-close-cancel').onclick = () => document.getElementById('confirm-close').classList.add('hidden');
+  document.getElementById('btn-close-yes').onclick = () => irAPagina(PREGUNTAS.length - 1);
+
+  // ===================== AUTOGUARDADO EN ESTE TELÉFONO =====================
+  // Red de seguridad durante la clase (si se cierra la pestaña o se bloquea el teléfono). El guardado real es el PDF.
+  function guardar() {
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify({ estudiante, respuestas, campos, pagina, pantalla: pantallaActual, t: Date.now() }));
+    } catch (e) {}
+  }
+  let temporizador;
+  function guardarPronto() { clearTimeout(temporizador); temporizador = setTimeout(guardar, 400); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardar(); });
+  window.addEventListener('pagehide', guardar);
+
+  // Recupera lo guardado (si el estudiante recarga la página)
+  function recuperar() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) {}
+    if (!d || !d.estudiante || !d.estudiante.nombre) return;
+    Object.assign(estudiante, d.estudiante);
+    inName.value = estudiante.nombre; inMajor.value = estudiante.carrera;
+    inSection.value = estudiante.seccion; inTeacher.value = estudiante.profesor;
+    revisarCampos();
+    (d.respuestas || []).forEach((t, i) => { if (i < respuestas.length) respuestas[i] = t || ''; });
+    (d.campos || []).forEach((lista, i) => {
+      if (i < campos.length && Array.isArray(lista)) lista.forEach((t, k) => { if (k < campos[i].length) campos[i][k] = t || ''; });
+    });
+    pagina = Math.min(Math.max(d.pagina || 0, 0), PREGUNTAS.length - 1);
+    if (d.pantalla === 'screen-questions') irAPagina(pagina);
+    else if (d.pantalla === 'screen-preview') { construirHoja(); mostrarPantalla('screen-preview'); }
+  }
+
+  revisarCampos();
+  recuperar();
+
+  // Barra de revisión: botones para ir directo a cada página
+  if (MODO_REVISION) {
+    const PAGINAS = [['screen-welcome', 'Sign in']].concat(PREGUNTAS.map((_, i) => ['q' + i, 'Q' + (i + 1)]), [['screen-preview', 'Preview']]);
+    const barra = document.createElement('div');
+    barra.className = 'fixed bottom-3 left-1/2 -translate-x-1/2 z-50 flex flex-wrap justify-center items-center gap-1 ' +
+                      'bg-[#002b66] text-white text-sm px-3 py-2 rounded-2xl shadow-xl max-w-[95vw]';
+    barra.innerHTML = '<span class="font-bold text-blue-200 mr-1">REVIEW MODE</span>';
+    PAGINAS.forEach(([id, nombre]) => {
+      const b = document.createElement('button');
+      b.textContent = nombre;
+      b.className = 'px-3 py-1 rounded-lg bg-white/10 hover:bg-white/25 font-semibold';
+      b.onclick = () => {
+        if (id === 'screen-welcome') { mostrarPantalla(id); return; }
+        llenarEjemplo(id === 'screen-preview' ? PREGUNTAS.length : +id.slice(1));
+        if (id === 'screen-preview') abrirVistaPrevia(); else irAPagina(+id.slice(1));
+      };
+      barra.appendChild(b);
+    });
+    // Empieza de nuevo (borra lo guardado en modo revisión)
+    const r = document.createElement('button');
+    r.textContent = 'Reset';
+    r.className = 'px-3 py-1 rounded-lg bg-white/10 hover:bg-white/25 font-semibold';
+    r.onclick = () => { try { localStorage.removeItem(CLAVE); } catch (e) {} location.reload(); };
+    barra.appendChild(r);
+    document.body.appendChild(barra);
+
+    // Datos de ejemplo para revisar la vista previa (solo si está vacío)
+    // Llena con ejemplos las respuestas anteriores a la página elegida (solo las vacías)
+    function llenarEjemplo(hasta) {
+      if (!estudiante.nombre) Object.assign(estudiante, { nombre: 'Ana Pérez', carrera: 'Nursing', seccion: 'Section 3', profesor: 'Prof. Soto' });
+      const ej = ['My patient is Rosa. She is 68 years old. She lives in Valparaíso with her husband.',
+                  'Her name, age, address, phone number, health insurance, her problem today, her medicines, her family.',
+                  'Her job before she retired, her habits, her plans for the future, what she wants from treatment.',
+                  'For Nursing: her medicines, her allergies and her daily care at home.',
+                  'Who? Rosa, 68, and her husband helps her.\nWhat? Strong pain in her right knee.\nWhen? It started two months ago.\nWhere? At home, on the stairs.\nWhy? She fell.\nHow? She slipped on a wet stair.',
+                  'Personal data: name, age, address. Health today: pain, knee. Health in the past: operations. Social life: family, home.'];
+      ej.forEach((t, i) => { if (i < hasta && !respuestas[i].trim()) respuestas[i] = t; });
+    }
+    document.querySelector('footer').style.paddingBottom = '5rem';
+  }
+</script>
+</body>
+</html>
